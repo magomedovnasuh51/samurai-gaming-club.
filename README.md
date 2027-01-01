@@ -1,33 +1,53 @@
-# SAMURAI GAMING CLUB — mobile app foundation v0.2
+# SAMURAI GAMING CLUB
 
-Cross-platform iOS / Android app built with Expo + React Native. This is an in-progress development build, not a production release.
+Cross-platform iOS and Android app built with Expo + React Native. Current stage: development foundation, not a production release.
 
-## Included in v0.2
-- Black / gold booking interface.
-- 37-PC inventory: STANDARD 01–12, VIP 01–16, BOOTCAMP 01–05, DUO 01-A/B and 02-A/B.
-- Phone OTP sign-in using Supabase Auth.
-- Persistent login session.
-- Customer booking list and “Я на месте!” action.
-- Admin-only booking list and manual confirmation action (role is assigned in Supabase).
-- Supabase schema with role-based access, active-booking collision protection, 15-minute confirmation hold, and PC status synchronization.
+## Current functionality
+- Black and gold interface.
+- 37 PCs: STANDARD 01–12, VIP 01–16, BOOTCAMP 01–05, DUO 01-A/B and DUO 02-A/B.
+- Phone number sign-in with one-time SMS code through Supabase Auth.
+- Customer PC selection and free booking request.
+- Manual admin confirmation.
+- 15-minute arrival window after confirmation.
+- Customer “Я НА МЕСТЕ!” action.
+- Admin booking list, including pending, confirmed, and arrived requests.
+- Supabase row-level security and protection against duplicate active bookings.
 
-## Still required before launch
-- Connect a real Supabase project and configure an SMS provider.
-- Schedule `expire_confirmed_bookings()` every minute.
-- Configure push notifications to the admin's Android device.
-- Finish admin workflows (cancel, complete, maintenance mode, customer lookup, reports).
-- Add food catalogue and ordering using the final approved menu/prices.
-- Decide reservation start/duration rules if timed slots are needed.
-- Add privacy policy, terms, support contacts, store screenshots and store listing text.
-- Test on real iPhone and Android devices, then build signed store binaries.
+Food ordering and menu/prices are intentionally not included in this development stage.
 
-## Setup
-1. Install Node.js LTS.
-2. In this folder run `npm install`.
-3. Create a Supabase project.
-4. Run `supabase-schema.sql` in the Supabase SQL Editor.
-5. Copy `.env.example` to `.env` and set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-6. Configure Phone Auth and a supported SMS provider in Supabase.
-7. Run `npx expo start` and scan the QR code with Expo Go for a development preview.
+## Required configuration
+1. Install Node.js LTS on a computer.
+2. Run `npm install`.
+3. Copy `.env.example` to `.env`.
+4. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to the Supabase project URL and publishable key.
+5. Run `supabase-schema.sql` in the Supabase SQL Editor (only if the schema has not already been applied).
+6. Enable Phone Auth and configure a working SMS provider in Supabase.
+7. Run `npx expo start` and open the project with Expo Go for a development preview.
 
-Never put the Supabase service-role key in the mobile app. Admin access is determined by the `profiles.role` field and checked server-side by RPC functions.
+Never place a Supabase service-role or secret key in this app or in any `EXPO_PUBLIC_*` variable.
+
+## Admin setup
+After the intended admin user has signed in once, assign the admin role in the Supabase SQL Editor:
+
+```sql
+update public.profiles
+set role = 'admin'
+where phone = '+7XXXXXXXXXX';
+```
+
+Only assign this role to trusted staff.
+
+## Build profiles
+The repository includes `eas.json` with development, preview, and production profiles. EAS builds still require an Expo account and the appropriate Apple / Google developer setup.
+
+## Still required before public launch
+- Verify SMS delivery and authentication on real devices.
+- Configure a scheduled Supabase job to run `expire_confirmed_bookings()` every minute.
+- Implement actual push notifications to the admin Android device. The current “Я НА МЕСТЕ!” action updates the booking record; it does not yet send a push notification.
+- Complete admin workflows for cancellation, completion, maintenance mode, customer lookup, and reporting.
+- Add privacy policy, terms, support contacts, store listing text, and store screenshots.
+- Test booking collisions, expiry, permissions, and both mobile platforms.
+- Produce signed production builds and complete App Store / Google Play review.
+
+## Important
+The project has not yet been built or tested on physical iOS and Android devices. Do not treat the current repository as a production-ready release.
