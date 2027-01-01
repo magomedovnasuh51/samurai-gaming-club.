@@ -4,9 +4,19 @@ import {
   Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
 import { supabase } from './src/supabase';
 
 const GOLD = '#D6AE55';
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 const TYPES = [
   { title: 'STANDARD', ids: Array.from({ length: 12 }, (_, i) => `STANDARD ${String(i + 1).padStart(2, '0')}`) },
   { title: 'VIP', ids: Array.from({ length: 16 }, (_, i) => `VIP ${String(i + 1).padStart(2, '0')}`) },
@@ -176,6 +186,44 @@ export default function App() {
     }
   }
 
+  async function registerAdminPush() {
+    try {
+      if (!Device.isDevice) return;
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'Уведомления клуба',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#D6AE55',
+        });
+      }
+      const projectId = Constants.easConfig?.projectId || Constants.expoConfig?.extra?.eas?.projectId;
+      if (!projectId) {
+        console.warn('EAS project ID is not configured; push token registration skipped.');
+        return;
+      }
+      let permission = await Notifications.getPermissionsAsync();
+      if (permission.status !== 'granted') permission = await Notifications.requestPermissionsAsync();
+      if (permission.status !== 'granted') return;
+      const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+      const { error } = await supabase.from('admin_push_tokens').upsert({
+        user_id: session.user.id,
+        expo_push_token: token,
+        device_os: Platform.OS,
+      }, { onConflict: 'expo_push_token' });
+      if (error) console.warn('Push token save:', error.message);
+    } catch (error) {
+      console.warn('Push registration:', error?.message || error);
+    }
+  }
+
+  async function notifyAdmins(event, recordId, title, body) {
+    const { error } = await supabase.functions.invoke('notify-admins', {
+      body: { event, record_id: recordId, title, body },
+    });
+    if (error) console.warn('Admin push:', error.message);
+  }
+
   async function sendCode() {
     if (!supabase) return Alert.alert('Нужна настройка', 'Supabase ещё не подключён.');
     if (!phone.trim()) return Alert.alert('Номер телефона', 'Введи номер в международном формате, например +79991234567.');
@@ -198,12 +246,13 @@ export default function App() {
   async function requestBooking() {
     if (!selected) return;
     setBusy(true);
-    const { error } = await supabase.from('bookings').insert({
+    const { data: booking, error } = await supabase.from('bookings').insert({
       pc_display_name: selected, user_id: session.user.id, status: 'pending'
-    });
+    }).select('id').single();
     setBusy(false);
     if (error) Alert.alert('Не удалось отправить бронь', error.message);
     else {
+      await notifyAdmins('booking_requested', booking.id, 'Новая бронь', `Поступила заявка на ${selected}.`);
       Alert.alert('Заявка отправлена', 'Администратор должен подтвердить бронирование.');
       setSelected(null);
       await Promise.all([loadAvailability(), loadMyBookings()]);
@@ -242,8 +291,9 @@ export default function App() {
     setBusy(false);
     if (error) Alert.alert('Не удалось отметить прибытие', error.message);
     else {
+      await notifyAdmins('customer_arrived', id, 'Клиент прибыл', 'Клиент отметил прибытие в клуб.');
       await Promise.all([loadMyBookings(), loadAvailability()]);
-      Alert.alert('Готово', 'Отметка о прибытии сохранена. Администратор увидит её в панели.');
+      Alert.alert('Готово', 'Отметка о прибытии сохранена. Администратор получит уведомление.');
     }
   }
 
@@ -267,6 +317,7 @@ export default function App() {
     });
     setBusy(false);
     if (error) return Alert.alert('Не удалось оформить заказ', error.message);
+    await notifyAdmins('food_ordered', data, 'Новый заказ еды', `Получен заказ на ${cartTotal} ₽.`);
     setCart({});
     setNote('');
     await Promise.all([loadFoodOrders(), loadAdminFoodOrders()]);
