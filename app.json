@@ -5,7 +5,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "ios": {"supportsTablet": true, "bundleIdentifier": "com.samuraigamingclub.app"},
-    "android": {"package": "com.samuraigamingclub.app"}
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.samuraigamingclub.app"
+    },
+    "android": {
+      "package": "com.samuraigamingclub.app"
+    },
+    "scheme": "samurai"
   }
 }
