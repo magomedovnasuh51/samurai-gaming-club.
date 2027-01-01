@@ -235,16 +235,37 @@ export default function App() {
       if (error) throw error;
       if (!data?.url) throw new Error('Supabase не вернул ссылку авторизации.');
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      if (result.type === 'success' && result.url) {
-        const callbackUrl = new URL(result.url);
-        const code = callbackUrl.searchParams.get('code');
-        const errorDescription = callbackUrl.searchParams.get('error_description');
-        if (errorDescription) throw new Error(errorDescription);
-        if (!code) throw new Error('В ответе Telegram не найден код авторизации.');
-        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
-        if (exchangeError) throw exchangeError;
-      } else if (result.type === 'cancel' || result.type === 'dismiss') {
-        // Пользователь закрыл окно входа.
+      if (result.type !== 'success' || !result.url) {
+        throw new Error(
+          result.type === 'cancel'
+            ? 'Окно авторизации было закрыто до возврата в приложение. Попробуй ещё раз и не закрывай окно Telegram.'
+            : result.type === 'dismiss'
+              ? 'Авторизация завершилась без возврата в приложение. Проверь настройки Redirect URLs и повтори вход.'
+              : `Неожиданный ответ окна авторизации: ${result.type || 'неизвестно'}.`
+        );
+      }
+
+      const callbackUrl = new URL(result.url);
+      const code = callbackUrl.searchParams.get('code');
+      const errorDescription =
+        callbackUrl.searchParams.get('error_description') ||
+        callbackUrl.searchParams.get('error') ||
+        callbackUrl.searchParams.get('error_message');
+      if (errorDescription) throw new Error(decodeURIComponent(errorDescription));
+      if (!code) {
+        const returnedParams = [...callbackUrl.searchParams.keys()].join(', ') || 'нет';
+        throw new Error(`Telegram вернул приложение без кода авторизации. Параметры ответа: ${returnedParams}. Адрес возврата: ${callbackUrl.protocol}//${callbackUrl.host}${callbackUrl.pathname}`);
+      }
+
+      const { data: sessionData, error: exchangeError } =
+        await supabase.auth.exchangeCodeForSession(code);
+      if (exchangeError) throw exchangeError;
+      if (!sessionData?.session) {
+        const { data: currentSession, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!currentSession?.session) {
+          throw new Error('Код принят, но Supabase не создал сессию. Нужно проверить настройки Telegram OIDC и PKCE.');
+        }
       }
     } catch (error) {
       Alert.alert('Не удалось войти через Telegram', error?.message || 'Попробуй ещё раз.');
