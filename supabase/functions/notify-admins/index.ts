@@ -66,6 +66,16 @@ Deno.serve(async (req: Request) => {
     const adminClient = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const { error: dedupeError } = await adminClient
+      .from("admin_notification_events")
+      .insert({ event_type: payload.event, record_id: recordId });
+    if (dedupeError?.code === "23505") {
+      return new Response(JSON.stringify({ sent: 0, duplicate: true }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (dedupeError) throw dedupeError;
+
     const { data: admins, error: adminsError } = await adminClient
       .from("profiles").select("id").eq("role", "admin");
     if (adminsError) throw adminsError;
