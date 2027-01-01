@@ -82,10 +82,10 @@ Deno.serve(async (req: Request) => {
       const username = String(payload.username || "").trim().toLowerCase();
       const password = String(payload.password || "");
       const code = String(payload.code || "").trim().toUpperCase().replace(/\s+/g, "");
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-        return response({ error: "Логин: 3–20 символов, латинские буквы, цифры или _." }, 400);
+      if (!/^[a-z0-9_]{2,20}$/.test(username)) {
+        return response({ error: "Логин: 2–20 символов, латинские буквы, цифры или _." }, 400);
       }
-      if (password.length < 8) return response({ error: "Пароль должен содержать минимум 8 символов." }, 400);
+      if (password.length < 1 || password.length > 10) return response({ error: "Пароль должен содержать от 1 до 10 символов." }, 400);
       if (!/^SAM-[A-HJ-NP-Z2-9]{12}$/.test(code)) return response({ error: "Проверь одноразовый код." }, 400);
 
       const codeHash = await hashCode(code);
