@@ -4,12 +4,14 @@ import {
   Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { supabase } from './src/supabase';
 
 const GOLD = '#D6AE55';
+WebBrowser.maybeCompleteAuthSession();
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
@@ -49,9 +51,6 @@ function Brand() {
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [screen, setScreen] = useState('booking');
   const [category, setCategory] = useState('STANDARD');
@@ -224,23 +223,34 @@ export default function App() {
     if (error) console.warn('Admin push:', error.message);
   }
 
-  async function sendCode() {
+  async function signInWithTelegram() {
     if (!supabase) return Alert.alert('Нужна настройка', 'Supabase ещё не подключён.');
-    if (!phone.trim()) return Alert.alert('Номер телефона', 'Введи номер в международном формате, например +79991234567.');
     setAuthBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({ phone: phone.trim() });
-    setAuthBusy(false);
-    if (error) Alert.alert('Не удалось отправить код', error.message);
-    else setOtpSent(true);
-  }
-
-  async function verifyCode() {
-    if (!otp.trim()) return Alert.alert('Код', 'Введи код из SMS.');
-    setAuthBusy(true);
-    const { error } = await supabase.auth.verifyOtp({ phone: phone.trim(), token: otp.trim(), type: 'sms' });
-    setAuthBusy(false);
-    if (error) Alert.alert('Неверный код', error.message);
-    else { setOtpSent(false); setOtp(''); }
+    try {
+      const redirectTo = 'samurai://auth/callback';
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'custom:telegram',
+        options: { redirectTo, skipBrowserRedirect: true },
+      });
+      if (error) throw error;
+      if (!data?.url) throw new Error('Supabase не вернул ссылку авторизации.');
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (result.type === 'success' && result.url) {
+        const callbackUrl = new URL(result.url);
+        const code = callbackUrl.searchParams.get('code');
+        const errorDescription = callbackUrl.searchParams.get('error_description');
+        if (errorDescription) throw new Error(errorDescription);
+        if (!code) throw new Error('В ответе Telegram не найден код авторизации.');
+        const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeError) throw exchangeError;
+      } else if (result.type === 'cancel' || result.type === 'dismiss') {
+        // Пользователь закрыл окно входа.
+      }
+    } catch (error) {
+      Alert.alert('Не удалось войти через Telegram', error?.message || 'Попробуй ещё раз.');
+    } finally {
+      setAuthBusy(false);
+    }
   }
 
   async function requestBooking() {
@@ -353,13 +363,9 @@ export default function App() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.container}>
           <Brand/><Text style={styles.heading}>ВХОД В АККАУНТ</Text>
-          <Text style={styles.note}>Введи номер телефона. Мы отправим одноразовый код для входа.</Text>
-          <TextInput value={phone} onChangeText={setPhone} placeholder="+7 999 123-45-67"
-            placeholderTextColor="#777" keyboardType="phone-pad" style={styles.input}/>
-          {otpSent && <TextInput value={otp} onChangeText={setOtp} placeholder="Код из SMS"
-            placeholderTextColor="#777" keyboardType="number-pad" style={styles.input}/>}
-          <GoldButton title={authBusy ? 'ПОДОЖДИ…' : otpSent ? 'ПОДТВЕРДИТЬ КОД' : 'ПОЛУЧИТЬ КОД'}
-            onPress={otpSent ? verifyCode : sendCode} disabled={authBusy}/>
+          <Text style={styles.note}>Войди через Telegram. Номер телефона и SMS-код не потребуются.</Text>
+          <GoldButton title={authBusy ? 'ПОДОЖДИ…' : 'ВОЙТИ ЧЕРЕЗ TELEGRAM'}
+            onPress={signInWithTelegram} disabled={authBusy}/>
           <Text style={styles.footer}>Продолжая, ты соглашаешься с правилами клуба и политикой конфиденциальности.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
