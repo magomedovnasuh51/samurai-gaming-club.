@@ -62,7 +62,7 @@ export default function App() {
     setMyBookings(data || []);
   }
   async function loadAdminBookings() {
-    const { data, error } = await supabase.from('bookings').select('id,pc_display_name,status,created_at,hold_expires_at,user_id').in('status', ['pending','confirmed']).order('created_at');
+    const { data, error } = await supabase.from('bookings').select('id,pc_display_name,status,created_at,hold_expires_at,user_id').in('status', ['pending','confirmed','arrived']).order('created_at');
     if (error) Alert.alert('Панель администратора', error.message);
     setAdminBookings(data || []);
   }
