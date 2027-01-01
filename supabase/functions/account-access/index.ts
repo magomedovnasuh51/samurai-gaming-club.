@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
     const payload = await req.json();
     const action = String(payload.action || "");
 
-    if (action === "create_invite") {
+    if (action === "create_invites" || action === "create_invite") {
       const authorization = req.headers.get("Authorization");
       if (!authorization) return response({ error: "Требуется вход администратора." }, 401);
       const userClient = createClient(url, anonKey, {
@@ -53,19 +53,29 @@ Deno.serve(async (req: Request) => {
       if (profileError) throw profileError;
       if (profile?.role !== "admin") return response({ error: "Только администратор может создавать коды." }, 403);
 
-      let rawCode = "";
-      let inserted = false;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        rawCode = makeCode();
-        const { error } = await admin.from("account_invites").insert({
-          code_hash: await hashCode(rawCode),
-          created_by: authData.user.id,
-        });
-        if (!error) { inserted = true; break; }
-        if (error.code !== "23505") throw error;
+      const requested = Number(payload.count ?? 1);
+      const count = [1, 5, 10, 20, 50].includes(requested) ? requested : 0;
+      if (!count) return response({ error: "Можно создать 1, 5, 10, 20 или 50 кодов." }, 400);
+
+      const codes: string[] = [];
+      for (let index = 0; index < count; index++) {
+        let inserted = false;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const rawCode = makeCode();
+          const { error } = await admin.from("account_invites").insert({
+            code_hash: await hashCode(rawCode),
+            created_by: authData.user.id,
+          });
+          if (!error) {
+            codes.push(rawCode);
+            inserted = true;
+            break;
+          }
+          if (error.code !== "23505") throw error;
+        }
+        if (!inserted) throw new Error("Не удалось создать уникальный код. Повтори попытку.");
       }
-      if (!inserted) throw new Error("Не удалось создать уникальный код. Повтори попытку.");
-      return response({ code: rawCode, expires_in_hours: 24 });
+      return response({ codes, count: codes.length, expires_in_hours: 24 });
     }
 
     if (action === "redeem_invite") {
