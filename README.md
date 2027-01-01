@@ -11,6 +11,9 @@ Cross-platform iOS and Android app built with Expo + React Native. Current stage
 - 15-minute arrival window after confirmation.
 - Customer “Я НА МЕСТЕ!” action.
 - Admin booking list, including pending, confirmed, and arrived requests.
+- Admin cancellation and completion controls for bookings, plus PC maintenance mode.
+- Food menu, shopping cart, order submission, order history, and admin order status workflow.
+- In-app admin alerts for new booking requests, customer arrival, and food orders while the admin panel is open.
 - Supabase row-level security and protection against duplicate active bookings.
 
 Food ordering is now included. The initial menu and prices are seeded by `supabase-food-orders.sql` in rubles; update the seed values in that migration before applying it if the club changes its price list.
@@ -46,8 +49,8 @@ The repository includes `eas.json` with development, preview, and production pro
 ## Still required before public launch
 - Verify SMS delivery and authentication on real devices.
 - Run `supabase-food-orders.sql`, `supabase-admin-tools.sql`, and `supabase-cron.sql` and verify the scheduled expiry job is active in Supabase.
-- Implement actual push notifications to the admin Android device. The current “Я НА МЕСТЕ!” action updates the booking record; it does not yet send a push notification.
-- Complete admin workflows for cancellation, completion, maintenance mode, customer lookup, and reporting.
+- Implement actual system push notifications to the admin Android device. Current alerts are shown inside the app while the admin panel is open.
+- Add customer lookup and reports.
 - Add privacy policy, terms, support contacts, store listing text, and store screenshots.
 - Test booking collisions, expiry, permissions, and both mobile platforms.
 - Produce signed production builds and complete App Store / Google Play review.
