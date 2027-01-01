@@ -186,6 +186,24 @@ export default function App() {
     else await Promise.all([loadAdminBookings(), loadAvailability()]);
   }
 
+  async function adminUpdateBooking(id, status) {
+    setBusy(true);
+    const { error } = await supabase.rpc('admin_update_booking_status', { booking_id: id, new_status: status });
+    setBusy(false);
+    if (error) Alert.alert('Не удалось обновить бронь', error.message);
+    else await Promise.all([loadAdminBookings(), loadAvailability()]);
+  }
+
+  async function setPcMaintenance(pcName, maintenance) {
+    setBusy(true);
+    const { error } = await supabase.rpc('admin_set_pc_status', {
+      pc_name: pcName, new_status: maintenance ? 'maintenance' : 'available'
+    });
+    setBusy(false);
+    if (error) Alert.alert('Не удалось изменить статус ПК', error.message);
+    else await loadAvailability();
+  }
+
   async function arrive(id) {
     setBusy(true);
     const { error } = await supabase.rpc('mark_booking_arrived', { booking_id: id });
@@ -363,9 +381,21 @@ export default function App() {
               <Text style={styles.cardMeta}>Статус: {bookingStatusLabel(b.status)}</Text>
               <Text style={styles.smallMeta}>Клиент ID: {b.user_id}</Text>
               {b.status==='pending'&&<GoldButton title="ПОДТВЕРДИТЬ · 15 МИНУТ" onPress={()=>adminBookingAction(b.id,'admin_confirm_booking')} disabled={busy}/>}
-              {b.status==='arrived'&&<Text style={styles.arrived}>КЛИЕНТ НА МЕСТЕ</Text>}
+              {b.status==='arrived'&&<><Text style={styles.arrived}>КЛИЕНТ НА МЕСТЕ</Text><GoldButton compact title="ЗАВЕРШИТЬ БРОНЬ" onPress={()=>adminUpdateBooking(b.id,'completed')} disabled={busy}/></>}
+              {b.status!=='arrived'&&<GoldButton compact secondary title="ОТМЕНИТЬ БРОНЬ" onPress={()=>adminUpdateBooking(b.id,'cancelled')} disabled={busy}/>}
+
             </View>)}
           <GoldButton title="ОБНОВИТЬ БРОНИ" secondary onPress={loadAdminBookings}/>
+          <Text style={styles.subheading}>УПРАВЛЕНИЕ КОМПЬЮТЕРАМИ</Text>
+          <Text style={styles.note}>Можно временно закрыть свободный компьютер на обслуживание.</Text>
+          {TYPES.flatMap(group=>group.ids).map(pcName=><View key={pcName} style={styles.pcAdminRow}>
+            <Text style={styles.pcAdminName}>{pcName}</Text>
+            <Text style={styles.pcAdminStatus}>{availability[pcName]==='maintenance'?'ОБСЛУЖИВАНИЕ':availability[pcName]==='available'?'СВОБОДЕН':'ЗАНЯТ'}</Text>
+            {(availability[pcName]==='maintenance'||availability[pcName]==='available')&&
+              <TouchableOpacity onPress={()=>setPcMaintenance(pcName,availability[pcName]!=='maintenance')} style={styles.maintenanceButton}>
+                <Text style={styles.maintenanceText}>{availability[pcName]==='maintenance'?'ОТКРЫТЬ':'ЗАКРЫТЬ'}</Text>
+              </TouchableOpacity>}
+          </View>)}
           <Text style={styles.subheading}>ЗАКАЗЫ ЕДЫ</Text>
           {adminFoodOrders.length===0?<Text style={styles.note}>Новых заказов нет.</Text>:
             adminFoodOrders.map(order=><View key={order.id} style={styles.bookingCard}>
@@ -430,5 +460,10 @@ const styles = StyleSheet.create({
   qtyRow:{flexDirection:'row',alignItems:'center',gap:12}, qtyButton:{width:32,height:32,borderWidth:1,borderColor:'#6C5935',borderRadius:6,alignItems:'center',justifyContent:'center'},
   qtyText:{color:GOLD,fontSize:20,fontWeight:'800'}, qtyValue:{color:'#F4EFE5',fontWeight:'800',minWidth:16,textAlign:'center'},
   cartLine:{color:'#D0C8B8',fontSize:12,lineHeight:19}, total:{color:GOLD,fontSize:18,fontWeight:'900',marginTop:14,marginBottom:8},
-  arrived:{color:'#75C58B',fontSize:12,fontWeight:'900',marginTop:8}
+  arrived:{color:'#75C58B',fontSize:12,fontWeight:'900',marginTop:8},
+  pcAdminRow:{flexDirection:'row',alignItems:'center',paddingVertical:9,borderBottomWidth:1,borderBottomColor:'#29251D',gap:8},
+  pcAdminName:{color:'#EEE8DC',fontSize:11,fontWeight:'800',flex:1},
+  pcAdminStatus:{color:'#AFA797',fontSize:9},
+  maintenanceButton:{borderWidth:1,borderColor:'#6C5935',paddingVertical:6,paddingHorizontal:8,borderRadius:5},
+  maintenanceText:{color:GOLD,fontSize:9,fontWeight:'900'}
 });
