@@ -20,7 +20,7 @@ Food ordering is now included. The initial menu and prices are seeded by `supaba
 
 ## Connected Supabase project status
 
-The connected Supabase project `Samurai` has the base schema plus the food-order, admin-tools, push-token, cron, and security-grants migrations applied. The database contains all 37 PCs and 13 menu items. The `samurai-expire-confirmed-bookings` cron job is active every minute. The `notify-admins` Edge Function is deployed and active with JWT verification enabled. Push delivery still requires an admin account, an Android device token, and a real-device test.
+The connected Supabase project `Samurai` has the base schema plus the food-order, admin-tools, push-token, cron, and security-grants migrations applied. The app config contains only the public Supabase URL and publishable client key; no service-role key is stored in the repository. The database contains all 37 PCs and 13 menu items. The `samurai-expire-confirmed-bookings` cron job is active every minute. The `notify-admins` Edge Function is deployed and active with JWT verification enabled. Push delivery still requires an admin account, an Android device token, and a real-device test.
 
 ## Required configuration
 1. Install Node.js LTS on a computer.
@@ -32,7 +32,8 @@ The connected Supabase project `Samurai` has the base schema plus the food-order
 7. For a fresh project only, apply `supabase-admin-tools.sql` to enable booking cancellation, completion, and PC maintenance controls.
 8. For a fresh project only, apply `supabase-push-notifications.sql` to allow trusted admin devices to register Expo push tokens.
 9. For a fresh project only, apply `supabase-cron.sql` to expire unclaimed confirmations every minute.
-10. Deploy `supabase/functions/notify-admins/index.ts` as the Supabase Edge Function `notify-admins`.
+10. Apply `supabase-security-grants.sql` to restrict security-definer functions to intended callers.
+11. Deploy `supabase/functions/notify-admins/index.ts` as the Supabase Edge Function `notify-admins`.
 11. Set `EXPO_PUBLIC_EAS_PROJECT_ID` after creating/linking the Expo EAS project; build a preview app and grant notification permission on the admin Android device.
 12. Enable Phone Auth and configure a working SMS provider in Supabase.
 13. Run `npx expo start` and open the project with Expo Go for a development preview.
