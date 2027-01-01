@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   SafeAreaView, View, Text, TextInput, TouchableOpacity, ActivityIndicator,
-  Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl
+  Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl, Linking
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as WebBrowser from 'expo-web-browser';
@@ -234,15 +234,37 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.url) throw new Error('Supabase не вернул ссылку авторизации.');
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      if (result.type !== 'success' || !result.url) {
-        throw new Error(
-          result.type === 'cancel'
-            ? 'Окно авторизации было закрыто до возврата в приложение. Попробуй ещё раз и не закрывай окно Telegram.'
-            : result.type === 'dismiss'
-              ? 'Авторизация завершилась без возврата в приложение. Проверь настройки Redirect URLs и повтори вход.'
-              : `Неожиданный ответ окна авторизации: ${result.type || 'неизвестно'}.`
-        );
+      let deepLinkUrl = null;
+      let resolveDeepLink;
+      const deepLinkPromise = new Promise(resolve => { resolveDeepLink = resolve; });
+      const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
+        if (url && url.startsWith(redirectTo)) {
+          deepLinkUrl = url;
+          resolveDeepLink(url);
+        }
+      });
+
+      let result;
+      try {
+        result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+        if (result.type === 'cancel') {
+          throw new Error('Окно авторизации было закрыто до завершения входа. Попробуй ещё раз.');
+        }
+        let returnedUrl = result.type === 'success' && result.url ? result.url : deepLinkUrl;
+        if (!returnedUrl) {
+          returnedUrl = await Promise.race([
+            deepLinkPromise,
+            new Promise(resolve => setTimeout(() => resolve(null), 12000)),
+          ]);
+        }
+        if (!returnedUrl) {
+          throw new Error(
+            `Android не передал ссылку возврата в приложение. Ответ браузера: ${result.type || 'неизвестно'}. Проверь, что установлена именно новая сборка с поддержкой ссылки samurai://auth/callback.`
+          );
+        }
+        result = { type: 'success', url: returnedUrl };
+      } finally {
+        linkingSubscription.remove();
       }
 
       const callbackUrl = new URL(result.url);
