@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
-  SafeAreaView, View, Text, TextInput, TouchableOpacity, ActivityIndicator,
+  SafeAreaView, View, Text, TextInput, TouchableOpacity, ActivityIndicator, AppState,
   Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl, Linking
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -223,6 +223,65 @@ export default function App() {
     if (error) console.warn('Admin push:', error.message);
   }
 
+  const handledAuthUrls = useRef(new Set());
+
+  async function completeTelegramCallback(url) {
+    if (!url || !url.startsWith('samurai://auth/callback')) return;
+    if (handledAuthUrls.current.has(url)) return;
+    handledAuthUrls.current.add(url);
+    try {
+      const callbackUrl = new URL(url);
+      const errorDescription =
+        callbackUrl.searchParams.get('error_description') ||
+        callbackUrl.searchParams.get('error') ||
+        callbackUrl.searchParams.get('error_message');
+      if (errorDescription) throw new Error(decodeURIComponent(errorDescription));
+      const code = callbackUrl.searchParams.get('code');
+      if (!code) {
+        const params = [...callbackUrl.searchParams.keys()].join(', ') || 'нет';
+        throw new Error(`Telegram вернул callback без кода авторизации. Параметры: ${params}.`);
+      }
+      const { data: sessionData, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+      if (!sessionData?.session) {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (!data?.session) throw new Error('Supabase не создал сессию после возврата из Telegram.');
+      }
+    } catch (error) {
+      Alert.alert('Не удалось завершить вход', error?.message || 'Попробуй ещё раз.');
+    }
+  }
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    const receiveUrl = ({ url }) => {
+      if (!url || !url.startsWith('samurai://auth/callback')) return;
+      // The callback deep link opens the app; close the Custom Tab if it is still visible.
+      WebBrowser.dismissBrowser().catch(() => {});
+      completeTelegramCallback(url);
+    };
+    const linkSubscription = Linking.addEventListener('url', receiveUrl);
+    const checkInitialUrl = async () => {
+      try {
+        const url = await Linking.getInitialURL();
+        if (active && url) await completeTelegramCallback(url);
+      } catch (error) {
+        console.warn('Telegram callback URL:', error?.message || error);
+      }
+    };
+    checkInitialUrl();
+    const appStateSubscription = AppState.addEventListener('change', state => {
+      if (state === 'active') checkInitialUrl();
+    });
+    return () => {
+      active = false;
+      linkSubscription.remove();
+      appStateSubscription.remove();
+    };
+  }, []);
+
   async function signInWithTelegram() {
     if (!supabase) return Alert.alert('Нужна настройка', 'Supabase ещё не подключён.');
     setAuthBusy(true);
@@ -234,73 +293,14 @@ export default function App() {
       });
       if (error) throw error;
       if (!data?.url) throw new Error('Supabase не вернул ссылку авторизации.');
-      let deepLinkUrl = null;
-      let resolveDeepLink;
-      const deepLinkPromise = new Promise(resolve => { resolveDeepLink = resolve; });
-      const linkingSubscription = Linking.addEventListener('url', ({ url }) => {
-        if (url && url.startsWith(redirectTo)) {
-          deepLinkUrl = url;
-          resolveDeepLink(url);
-        }
-      });
-
-      let result;
-      try {
-        result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-        if (result.type === 'cancel') {
-          throw new Error('Окно авторизации было закрыто до завершения входа. Попробуй ещё раз.');
-        }
-        let returnedUrl = result.type === 'success' && result.url ? result.url : deepLinkUrl;
-        // Android may relaunch the activity with the deep link instead of emitting
-        // a warm Linking event. Check the initial URL before waiting for an event.
-        if (!returnedUrl) {
-          returnedUrl = await Linking.getInitialURL();
-        }
-        if (!returnedUrl) {
-          returnedUrl = await Promise.race([
-            deepLinkPromise,
-            new Promise(resolve => setTimeout(() => resolve(null), 12000)),
-          ]);
-        }
-        // Check once more after the browser has dismissed; the app may have
-        // resumed from a cold-start intent while the promise was waiting.
-        if (!returnedUrl) {
-          returnedUrl = await Linking.getInitialURL();
-        }
-        if (!returnedUrl) {
-          throw new Error(
-            `Android не передал ссылку возврата в приложение. Ответ браузера: ${result.type || 'неизвестно'}. Проверь, что установлена именно новая сборка с поддержкой ссылки samurai://auth/callback.`
-          );
-        }
-        result = { type: 'success', url: returnedUrl };
-      } finally {
-        linkingSubscription.remove();
-      }
-
-      const callbackUrl = new URL(result.url);
-      const code = callbackUrl.searchParams.get('code');
-      const errorDescription =
-        callbackUrl.searchParams.get('error_description') ||
-        callbackUrl.searchParams.get('error') ||
-        callbackUrl.searchParams.get('error_message');
-      if (errorDescription) throw new Error(decodeURIComponent(errorDescription));
-      if (!code) {
-        const returnedParams = [...callbackUrl.searchParams.keys()].join(', ') || 'нет';
-        throw new Error(`Telegram вернул приложение без кода авторизации. Параметры ответа: ${returnedParams}. Адрес возврата: ${callbackUrl.protocol}//${callbackUrl.host}${callbackUrl.pathname}`);
-      }
-
-      const { data: sessionData, error: exchangeError } =
-        await supabase.auth.exchangeCodeForSession(code);
-      if (exchangeError) throw exchangeError;
-      if (!sessionData?.session) {
-        const { data: currentSession, error: sessionError } = await supabase.auth.getSession();
-        if (sessionError) throw sessionError;
-        if (!currentSession?.session) {
-          throw new Error('Код принят, но Supabase не создал сессию. Нужно проверить настройки Telegram OIDC и PKCE.');
-        }
+      // Use a regular Custom Tab and handle the app deep link globally.
+      // Android can report "dismiss" from openAuthSessionAsync even after a valid redirect.
+      const result = await WebBrowser.openBrowserAsync(data.url);
+      if (result.type !== 'opened') {
+        throw new Error('Не удалось открыть браузер для входа в Telegram.');
       }
     } catch (error) {
-      Alert.alert('Не удалось войти через Telegram', error?.message || 'Попробуй ещё раз.');
+      Alert.alert('Не удалось открыть Telegram', error?.message || 'Попробуй ещё раз.');
     } finally {
       setAuthBusy(false);
     }
