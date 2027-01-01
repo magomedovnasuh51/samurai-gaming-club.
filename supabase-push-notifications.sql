@@ -22,3 +22,13 @@ using (auth.uid() = user_id and exists (
 with check (auth.uid() = user_id and exists (
   select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'
 ));
+
+-- Deduplicate repeated calls for the same event/record.
+create table if not exists public.admin_notification_events (
+  id uuid primary key default gen_random_uuid(),
+  event_type text not null check (event_type in ('booking_requested','customer_arrived','food_ordered')),
+  record_id uuid not null,
+  created_at timestamptz not null default now(),
+  unique (event_type, record_id)
+);
+alter table public.admin_notification_events enable row level security;
