@@ -327,11 +327,11 @@ export default function App() {
 
   async function submitAuth() {
     const username = authUsername.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-      return Alert.alert('Проверь логин', 'Используй 3–20 символов: латинские буквы, цифры или _.');
+    if (!/^[a-z0-9_]{2,20}$/.test(username)) {
+      return Alert.alert('Проверь логин', 'Используй 2–20 символов: латинские буквы, цифры или _.');
     }
-    if (authPassword.length < 8) {
-      return Alert.alert('Слабый пароль', 'Пароль должен содержать минимум 8 символов.');
+    if (authPassword.length < 1 || authPassword.length > 10) {
+      return Alert.alert('Проверь пароль', 'Пароль должен содержать от 1 до 10 символов.');
     }
     setAuthBusy(true);
     try {
@@ -407,7 +407,7 @@ export default function App() {
             placeholder="Логин" placeholderTextColor="#777" autoCapitalize="none"
             autoCorrect={false} style={styles.input}/>
           <TextInput value={authPassword} onChangeText={setAuthPassword}
-            placeholder="Пароль (минимум 8 символов)" placeholderTextColor="#777"
+            placeholder="Пароль (1–10 символов)" placeholderTextColor="#777"
             secureTextEntry style={styles.input}/>
           <GoldButton title={authBusy ? 'ПОДОЖДИ…' : authMode === 'login' ? 'ВОЙТИ' : 'ЗАРЕГИСТРИРОВАТЬСЯ'}
             onPress={submitAuth} disabled={authBusy || (authMode==='register' && !authCode.trim())}/>
