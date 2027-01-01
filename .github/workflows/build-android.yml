@@ -30,7 +30,16 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Create or link EAS project
-        run: eas init --account "${{ inputs.expo_account }}" --non-interactive --force
+        shell: bash
+        run: |
+          set -o pipefail
+          eas init --account "${{ inputs.expo_account }}" --non-interactive --force 2>&1 | tee /tmp/eas-init.log
+          PROJECT_ID="$(grep -Eo '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' /tmp/eas-init.log | head -n 1)"
+          if [ -z "$PROJECT_ID" ]; then
+            echo "Could not read the EAS project ID from eas init output."
+            exit 1
+          fi
+          echo "EXPO_PUBLIC_EAS_PROJECT_ID=$PROJECT_ID" >> "$GITHUB_ENV"
 
       - name: Build Android APK
         run: eas build --platform android --profile preview --non-interactive --no-wait
