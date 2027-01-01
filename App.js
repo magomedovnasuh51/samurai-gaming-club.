@@ -393,7 +393,7 @@ export default function App() {
             </TouchableOpacity>
           </View>
           {authMode === 'register' && <TextInput value={authCode} onChangeText={setAuthCode}
-            placeholder="Одноразовый код SAM-XXXXXXXX" placeholderTextColor="#777"
+            placeholder="Одноразовый код SAM-XXXXXXXXXXXX" placeholderTextColor="#777"
             autoCapitalize="characters" style={styles.input}/>}
           <TextInput value={authUsername} onChangeText={setAuthUsername}
             placeholder="Логин" placeholderTextColor="#777" autoCapitalize="none"
@@ -403,7 +403,7 @@ export default function App() {
             secureTextEntry style={styles.input}/>
           <GoldButton title={authBusy ? 'ПОДОЖДИ…' : authMode === 'login' ? 'ВОЙТИ' : 'ЗАРЕГИСТРИРОВАТЬСЯ'}
             onPress={submitAuth} disabled={authBusy || (authMode==='register' && !authCode.trim())}/>
-          <Text style={styles.footer}>Код регистрации выдаёт администратор. Каждый код действует 24 часа и подходит только для одного аккаунта.</Text>
+          <Text style={styles.footer}>Код выдаёт администратор. Он действует 24 часа и подходит только для одного аккаунта.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
