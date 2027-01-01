@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   SafeAreaView, View, Text, TextInput, TouchableOpacity, ActivityIndicator,
   Alert, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, RefreshControl
@@ -56,6 +56,9 @@ export default function App() {
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const knownBookingStates = useRef({});
+  const knownFoodOrderIds = useRef({});
+  const adminFeedPrimed = useRef(false);
 
   const active = useMemo(() => TYPES.find(x => x.title === category), [category]);
   const isAdmin = profile?.role === 'admin';
@@ -133,7 +136,24 @@ export default function App() {
       .select('id,pc_display_name,status,created_at,hold_expires_at,user_id')
       .in('status', ['pending','confirmed','arrived']).order('created_at');
     if (error) Alert.alert('Панель администратора', error.message);
-    else setAdminBookings(data || []);
+    else {
+      const rows = data || [];
+      if (isAdmin && screen === 'admin') {
+        if (adminFeedPrimed.current) {
+          rows.forEach(row => {
+            const previous = knownBookingStates.current[row.id];
+            if (previous && previous !== 'arrived' && row.status === 'arrived') {
+              Alert.alert('Клиент прибыл', `${row.pc_display_name}: клиент нажал «Я НА МЕСТЕ!».`);
+            }
+            if (!previous && row.status === 'pending') {
+              Alert.alert('Новая бронь', `Поступила заявка на ${row.pc_display_name}.`);
+            }
+          });
+        }
+        knownBookingStates.current = Object.fromEntries(rows.map(row => [row.id, row.status]));
+      }
+      setAdminBookings(rows);
+    }
   }
 
   async function loadAdminFoodOrders() {
@@ -141,7 +161,19 @@ export default function App() {
       .select('id,user_id,status,total_rub,created_at,customer_note,food_order_items(item_name,unit_price_rub,quantity,line_total_rub)')
       .in('status', ['new','accepted','preparing','ready']).order('created_at');
     if (error) console.warn('Admin food orders:', error.message);
-    else setAdminFoodOrders(data || []);
+    else {
+      const rows = data || [];
+      if (isAdmin && screen === 'admin' && adminFeedPrimed.current) {
+        rows.forEach(row => {
+          if (!knownFoodOrderIds.current[row.id] && row.status === 'new') {
+            Alert.alert('Новый заказ еды', `Получен заказ на ${row.total_rub} ₽.`);
+          }
+        });
+      }
+      knownFoodOrderIds.current = Object.fromEntries(rows.map(row => [row.id, true]));
+      adminFeedPrimed.current = true;
+      setAdminFoodOrders(rows);
+    }
   }
 
   async function sendCode() {
