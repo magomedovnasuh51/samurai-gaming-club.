@@ -26,9 +26,12 @@ Food ordering is now included. The initial menu and prices are seeded by `supaba
 5. Run `supabase-schema.sql` in the Supabase SQL Editor (only if the base schema has not already been applied).
 6. Run `supabase-food-orders.sql` to create the menu and food-order tables and functions.
 7. Run `supabase-admin-tools.sql` to enable booking cancellation, completion, and PC maintenance controls.
-8. Run `supabase-cron.sql` to expire unclaimed confirmations every minute.
-9. Enable Phone Auth and configure a working SMS provider in Supabase.
-10. Run `npx expo start` and open the project with Expo Go for a development preview.
+8. Run `supabase-push-notifications.sql` to allow trusted admin devices to register Expo push tokens.
+9. Run `supabase-cron.sql` to expire unclaimed confirmations every minute.
+10. Deploy `supabase/functions/notify-admins/index.ts` as the Supabase Edge Function `notify-admins`.
+11. Set `EXPO_PUBLIC_EAS_PROJECT_ID` after creating/linking the Expo EAS project; build a preview app and grant notification permission on the admin Android device.
+12. Enable Phone Auth and configure a working SMS provider in Supabase.
+13. Run `npx expo start` and open the project with Expo Go for a development preview.
 
 Never place a Supabase service-role or secret key in this app or in any `EXPO_PUBLIC_*` variable.
 
@@ -48,8 +51,8 @@ The repository includes `eas.json` with development, preview, and production pro
 
 ## Still required before public launch
 - Verify SMS delivery and authentication on real devices.
-- Run `supabase-food-orders.sql`, `supabase-admin-tools.sql`, and `supabase-cron.sql` and verify the scheduled expiry job is active in Supabase.
-- Implement actual system push notifications to the admin Android device. Current alerts are shown inside the app while the admin panel is open.
+- Run `supabase-food-orders.sql`, `supabase-admin-tools.sql`, `supabase-push-notifications.sql`, and `supabase-cron.sql`; verify the scheduled expiry job is active in Supabase.
+- Apply the push-token SQL migration, deploy the `notify-admins` Edge Function, configure the EAS project ID, and test push delivery on the admin Android device.
 - Add customer lookup and reports.
 - Add privacy policy, terms, support contacts, store listing text, and store screenshots.
 - Test booking collisions, expiry, permissions, and both mobile platforms.
