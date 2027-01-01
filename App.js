@@ -49,6 +49,12 @@ function Brand() {
 export default function App() {
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [authMode, setAuthMode] = useState('login');
+  const [authUsername, setAuthUsername] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authCode, setAuthCode] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [issuedCode, setIssuedCode] = useState('');
   const [screen, setScreen] = useState('booking');
   const [category, setCategory] = useState('STANDARD');
   const [selected, setSelected] = useState(null);
@@ -317,6 +323,52 @@ export default function App() {
     setLoading(false);
   }
 
+  async function submitAuth() {
+    const username = authUsername.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) {
+      return Alert.alert('Проверь логин', 'Используй 3–20 символов: латинские буквы, цифры или _.');
+    }
+    if (authPassword.length < 8) {
+      return Alert.alert('Слабый пароль', 'Пароль должен содержать минимум 8 символов.');
+    }
+    setAuthBusy(true);
+    try {
+      if (authMode === 'register') {
+        const { data, error } = await supabase.functions.invoke('account-access', {
+          body: { action: 'redeem_invite', code: authCode, username, password: authPassword },
+        });
+        if (error || data?.error) throw new Error(data?.error || error.message);
+      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: username + '@accounts.samurai.invalid',
+        password: authPassword,
+      });
+      if (error) throw error;
+      setAuthPassword('');
+      setAuthCode('');
+    } catch (error) {
+      Alert.alert(authMode === 'register' ? 'Не удалось создать аккаунт' : 'Не удалось войти', error.message || 'Попробуй ещё раз.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function createInviteCode() {
+    setAuthBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('account-access', {
+        body: { action: 'create_invite' },
+      });
+      if (error || data?.error) throw new Error(data?.error || error.message);
+      setIssuedCode(data.code);
+      Alert.alert('Код создан', 'Передай этот код клиенту. Он действует 24 часа и используется один раз.');
+    } catch (error) {
+      Alert.alert('Не удалось создать код', error.message || 'Попробуй ещё раз.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
   if (!supabase) return (
     <SafeAreaView style={styles.safe}><StatusBar style="light"/>
       <View style={styles.center}><Brand/><Text style={styles.heading}>ПОДКЛЮЧЕНИЕ НЕ НАСТРОЕНО</Text>
@@ -329,9 +381,29 @@ export default function App() {
     <SafeAreaView style={styles.safe}><StatusBar style="light"/>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.flex}>
         <ScrollView contentContainerStyle={styles.container}>
-          <Brand/><Text style={styles.heading}>ВХОД ВРЕМЕННО ОТКЛЮЧЁН</Text>
-          <Text style={styles.note}>Авторизация временно недоступна. Способ входа будет добавлен позже.</Text>
-          <Text style={styles.footer}>Бронирование и оформление заказов доступны после авторизации.</Text>
+          <Brand/>
+          <Text style={styles.heading}>{authMode === 'login' ? 'ВХОД В АККАУНТ' : 'РЕГИСТРАЦИЯ'}</Text>
+          <Text style={styles.note}>Вход без номера телефона и почты. Для регистрации нужен одноразовый код от администратора клуба.</Text>
+          <View style={styles.tabs}>
+            <TouchableOpacity onPress={()=>setAuthMode('login')} style={[styles.tab,authMode==='login'&&styles.tabActive]}>
+              <Text style={[styles.tabText,authMode==='login'&&styles.tabTextActive]}>ВОЙТИ</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={()=>setAuthMode('register')} style={[styles.tab,authMode==='register'&&styles.tabActive]}>
+              <Text style={[styles.tabText,authMode==='register'&&styles.tabTextActive]}>СОЗДАТЬ АККАУНТ</Text>
+            </TouchableOpacity>
+          </View>
+          {authMode === 'register' && <TextInput value={authCode} onChangeText={setAuthCode}
+            placeholder="Одноразовый код SAM-XXXXXXXX" placeholderTextColor="#777"
+            autoCapitalize="characters" style={styles.input}/>}
+          <TextInput value={authUsername} onChangeText={setAuthUsername}
+            placeholder="Логин" placeholderTextColor="#777" autoCapitalize="none"
+            autoCorrect={false} style={styles.input}/>
+          <TextInput value={authPassword} onChangeText={setAuthPassword}
+            placeholder="Пароль (минимум 8 символов)" placeholderTextColor="#777"
+            secureTextEntry style={styles.input}/>
+          <GoldButton title={authBusy ? 'ПОДОЖДИ…' : authMode === 'login' ? 'ВОЙТИ' : 'ЗАРЕГИСТРИРОВАТЬСЯ'}
+            onPress={submitAuth} disabled={authBusy || (authMode==='register' && !authCode.trim())}/>
+          <Text style={styles.footer}>Код регистрации выдаёт администратор. Каждый код действует 24 часа и подходит только для одного аккаунта.</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -428,6 +500,15 @@ export default function App() {
         {screen==='admin' && isAdmin && <>
           <Text style={styles.heading}>ПАНЕЛЬ АДМИНИСТРАТОРА</Text>
           <Text style={styles.note}>Обновление заявок автоматически каждые 15 секунд, пока открыта панель.</Text>
+          <Text style={styles.subheading}>РЕГИСТРАЦИЯ КЛИЕНТОВ</Text>
+          <Text style={styles.note}>Создай одноразовый код и передай его клиенту. Код действует 24 часа.</Text>
+          <GoldButton title={authBusy ? 'СОЗДАНИЕ…' : 'СОЗДАТЬ ОДНОРАЗОВЫЙ КОД'} onPress={createInviteCode} disabled={authBusy}/>
+          {!!issuedCode && <View style={styles.bookingCard}>
+            <Text style={styles.cardMeta}>КОД ДЛЯ КЛИЕНТА</Text>
+            <Text selectable style={styles.inviteCode}>{issuedCode}</Text>
+            <Text style={styles.smallMeta}>Действует 24 часа · одно использование</Text>
+            <GoldButton compact secondary title="СКРЫТЬ КОД" onPress={()=>setIssuedCode('')}/>
+          </View>}
           <Text style={styles.subheading}>БРОНИРОВАНИЯ</Text>
           {adminBookings.length===0?<Text style={styles.note}>Активных заявок нет.</Text>:
             adminBookings.map(b=><View key={b.id} style={styles.bookingCard}>
@@ -469,7 +550,7 @@ export default function App() {
 
         {screen==='profile' && <>
           <Text style={styles.heading}>ПРОФИЛЬ</Text>
-          <Text style={styles.note}>Телефон: {session.user.phone||'не указан'}\nРоль: {isAdmin?'Администратор':'Клиент'}</Text>
+          <Text style={styles.note}>Логин: {session.user.user_metadata?.username || 'не указан'}\nРоль: {isAdmin?'Администратор':'Клиент'}</Text>
           <GoldButton title="ВЫЙТИ ИЗ АККАУНТА" secondary onPress={()=>supabase.auth.signOut()}/>
         </>}
       </ScrollView>
@@ -515,6 +596,7 @@ const styles = StyleSheet.create({
   qtyText:{color:GOLD,fontSize:20,fontWeight:'800'}, qtyValue:{color:'#F4EFE5',fontWeight:'800',minWidth:16,textAlign:'center'},
   cartLine:{color:'#D0C8B8',fontSize:12,lineHeight:19}, total:{color:GOLD,fontSize:18,fontWeight:'900',marginTop:14,marginBottom:8},
   arrived:{color:'#75C58B',fontSize:12,fontWeight:'900',marginTop:8},
+  inviteCode:{color:GOLD,fontSize:26,fontWeight:'900',letterSpacing:3,textAlign:'center',paddingVertical:12},
   pcAdminRow:{flexDirection:'row',alignItems:'center',paddingVertical:9,borderBottomWidth:1,borderBottomColor:'#29251D',gap:8},
   pcAdminName:{color:'#EEE8DC',fontSize:11,fontWeight:'800',flex:1},
   pcAdminStatus:{color:'#AFA797',fontSize:9},
