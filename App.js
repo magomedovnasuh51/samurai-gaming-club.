@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import * as Clipboard from 'expo-clipboard';
 import { supabase } from './src/supabase';
 
 const GOLD = '#D6AE55';
@@ -54,7 +55,8 @@ export default function App() {
   const [authPassword, setAuthPassword] = useState('');
   const [authCode, setAuthCode] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
-  const [issuedCode, setIssuedCode] = useState('');
+  const [issuedCodes, setIssuedCodes] = useState([]);
+  const [inviteBatchSize, setInviteBatchSize] = useState(5);
   const [screen, setScreen] = useState('booking');
   const [category, setCategory] = useState('STANDARD');
   const [selected, setSelected] = useState(null);
@@ -357,16 +359,22 @@ export default function App() {
     setAuthBusy(true);
     try {
       const { data, error } = await supabase.functions.invoke('account-access', {
-        body: { action: 'create_invite' },
+        body: { action: 'create_invites', count: inviteBatchSize },
       });
       if (error || data?.error) throw new Error(data?.error || error.message);
-      setIssuedCode(data.code);
-      Alert.alert('Код создан', 'Передай этот код клиенту. Он действует 24 часа и используется один раз.');
+      setIssuedCodes(data.codes || []);
+      Alert.alert('Коды созданы', `Создано кодов: ${(data.codes || []).length}. Каждый действует 24 часа и используется один раз.`);
     } catch (error) {
-      Alert.alert('Не удалось создать код', error.message || 'Попробуй ещё раз.');
+      Alert.alert('Не удалось создать коды', error.message || 'Попробуй ещё раз.');
     } finally {
       setAuthBusy(false);
     }
+  }
+
+  async function copyInviteCodes() {
+    if (!issuedCodes.length) return;
+    await Clipboard.setStringAsync(issuedCodes.join('\\n'));
+    Alert.alert('Скопировано', 'Все коды скопированы.');
   }
 
   if (!supabase) return (
@@ -501,13 +509,20 @@ export default function App() {
           <Text style={styles.heading}>ПАНЕЛЬ АДМИНИСТРАТОРА</Text>
           <Text style={styles.note}>Обновление заявок автоматически каждые 15 секунд, пока открыта панель.</Text>
           <Text style={styles.subheading}>РЕГИСТРАЦИЯ КЛИЕНТОВ</Text>
-          <Text style={styles.note}>Создай одноразовый код и передай его клиенту. Код действует 24 часа.</Text>
-          <GoldButton title={authBusy ? 'СОЗДАНИЕ…' : 'СОЗДАТЬ ОДНОРАЗОВЫЙ КОД'} onPress={createInviteCode} disabled={authBusy}/>
-          {!!issuedCode && <View style={styles.bookingCard}>
-            <Text style={styles.cardMeta}>КОД ДЛЯ КЛИЕНТА</Text>
-            <Text selectable style={styles.inviteCode}>{issuedCode}</Text>
-            <Text style={styles.smallMeta}>Действует 24 часа · одно использование</Text>
-            <GoldButton compact secondary title="СКРЫТЬ КОД" onPress={()=>setIssuedCode('')}/>
+          <Text style={styles.note}>Выбери количество. Каждый код действует 24 часа и подходит для одной регистрации.</Text>
+          <View style={styles.tabs}>
+            {[1,5,10,20,50].map(count=><TouchableOpacity key={count} onPress={()=>setInviteBatchSize(count)}
+              style={[styles.tab,inviteBatchSize===count&&styles.tabActive]}>
+              <Text style={[styles.tabText,inviteBatchSize===count&&styles.tabTextActive]}>{count} КОД{count===1?'':'ОВ'}</Text>
+            </TouchableOpacity>)}
+          </View>
+          <GoldButton title={authBusy ? 'СОЗДАНИЕ…' : `СОЗДАТЬ ${inviteBatchSize} ${inviteBatchSize===1?'КОД': 'КОДОВ'}`} onPress={createInviteCode} disabled={authBusy}/>
+          {!!issuedCodes.length && <View style={styles.bookingCard}>
+            <Text style={styles.cardMeta}>СОЗДАНО КОДОВ: {issuedCodes.length}</Text>
+            {issuedCodes.map((code,index)=><Text key={code} selectable style={styles.inviteCode}>{String(index+1).padStart(2,'0')} · {code}</Text>)}
+            <Text style={styles.smallMeta}>Каждый код действует 24 часа · одно использование</Text>
+            <GoldButton compact title="КОПИРОВАТЬ ВСЕ КОДЫ" onPress={copyInviteCodes}/>
+            <GoldButton compact secondary title="СКРЫТЬ КОДЫ" onPress={()=>setIssuedCodes([])}/>
           </View>}
           <Text style={styles.subheading}>БРОНИРОВАНИЯ</Text>
           {adminBookings.length===0?<Text style={styles.note}>Активных заявок нет.</Text>:
