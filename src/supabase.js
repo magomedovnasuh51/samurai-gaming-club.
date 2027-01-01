@@ -15,6 +15,7 @@ export const supabase =
           storage: AsyncStorage,
           autoRefreshToken: true,
           persistSession: true,
+          flowType: 'pkce',
           detectSessionInUrl: false,
         },
       })
