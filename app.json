@@ -10,7 +10,24 @@
       "bundleIdentifier": "com.samuraigamingclub.app"
     },
     "android": {
-      "package": "com.samuraigamingclub.app"
+      "package": "com.samuraigamingclub.app",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "samurai",
+              "host": "auth",
+              "pathPrefix": "/callback"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "scheme": "samurai"
   }
