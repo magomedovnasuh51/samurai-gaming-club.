@@ -251,11 +251,21 @@ export default function App() {
           throw new Error('Окно авторизации было закрыто до завершения входа. Попробуй ещё раз.');
         }
         let returnedUrl = result.type === 'success' && result.url ? result.url : deepLinkUrl;
+        // Android may relaunch the activity with the deep link instead of emitting
+        // a warm Linking event. Check the initial URL before waiting for an event.
+        if (!returnedUrl) {
+          returnedUrl = await Linking.getInitialURL();
+        }
         if (!returnedUrl) {
           returnedUrl = await Promise.race([
             deepLinkPromise,
             new Promise(resolve => setTimeout(() => resolve(null), 12000)),
           ]);
+        }
+        // Check once more after the browser has dismissed; the app may have
+        // resumed from a cold-start intent while the promise was waiting.
+        if (!returnedUrl) {
+          returnedUrl = await Linking.getInitialURL();
         }
         if (!returnedUrl) {
           throw new Error(
