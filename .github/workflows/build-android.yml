@@ -1,0 +1,36 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      expo_account:
+        description: Expo account username (not email)
+        required: true
+        type: string
+
+jobs:
+  android-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Expo and EAS
+        uses: expo/expo-github-action@v9
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Create or link EAS project
+        run: eas init --account "${{ inputs.expo_account }}" --non-interactive --force
+
+      - name: Build Android APK
+        run: eas build --platform android --profile preview --non-interactive --no-wait
