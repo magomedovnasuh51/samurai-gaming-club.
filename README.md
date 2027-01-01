@@ -21,8 +21,9 @@ Food ordering and menu/prices are intentionally not included in this development
 3. Copy `.env.example` to `.env`.
 4. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to the Supabase project URL and publishable key.
 5. Run `supabase-schema.sql` in the Supabase SQL Editor (only if the schema has not already been applied).
-6. Enable Phone Auth and configure a working SMS provider in Supabase.
-7. Run `npx expo start` and open the project with Expo Go for a development preview.
+6. Run `supabase-cron.sql` in the Supabase SQL Editor to expire unclaimed confirmations every minute.
+7. Enable Phone Auth and configure a working SMS provider in Supabase.
+8. Run `npx expo start` and open the project with Expo Go for a development preview.
 
 Never place a Supabase service-role or secret key in this app or in any `EXPO_PUBLIC_*` variable.
 
@@ -42,7 +43,7 @@ The repository includes `eas.json` with development, preview, and production pro
 
 ## Still required before public launch
 - Verify SMS delivery and authentication on real devices.
-- Configure a scheduled Supabase job to run `expire_confirmed_bookings()` every minute.
+- Run `supabase-cron.sql` and verify the scheduled expiry job is active in Supabase.
 - Implement actual push notifications to the admin Android device. The current “Я НА МЕСТЕ!” action updates the booking record; it does not yet send a push notification.
 - Complete admin workflows for cancellation, completion, maintenance mode, customer lookup, and reporting.
 - Add privacy policy, terms, support contacts, store listing text, and store screenshots.
