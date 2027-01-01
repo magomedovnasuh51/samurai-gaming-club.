@@ -42,6 +42,27 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const recordId = String(payload.record_id || "");
+    if (!recordId) throw new Error("Missing record_id");
+    let verified = false;
+    if (payload.event === "booking_requested" || payload.event === "customer_arrived") {
+      const expectedStatus = payload.event === "booking_requested" ? "pending" : "arrived";
+      const { data: booking } = await userClient.from("bookings")
+        .select("id").eq("id", recordId).eq("user_id", userData.user.id)
+        .eq("status", expectedStatus).maybeSingle();
+      verified = !!booking;
+    } else if (payload.event === "food_ordered") {
+      const { data: order } = await userClient.from("food_orders")
+        .select("id").eq("id", recordId).eq("user_id", userData.user.id)
+        .eq("status", "new").maybeSingle();
+      verified = !!order;
+    }
+    if (!verified) {
+      return new Response(JSON.stringify({ error: "Event does not match an active record" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const adminClient = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
