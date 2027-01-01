@@ -1,4 +1,5 @@
 name: Build Android APK
+# Trigger fresh Android build for Telegram sign-in diagnostics
 
 on:
   workflow_dispatch:
