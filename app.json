@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "SAMURAI GAMING CLUB",
+    "slug": "samurai-gaming-club",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "ios": {"supportsTablet": true, "bundleIdentifier": "com.samuraigamingclub.app"},
+    "android": {"package": "com.samuraigamingclub.app"}
+  }
+}
